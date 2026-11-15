@@ -2,6 +2,7 @@
 // its fields, each with its evidence class; the characterized enzymes of its
 // 90 % and 60 % clusters; and, for Logan hits, the BioSamples it was found in.
 import React, { useState } from "react"
+import { categoryLabel, isTied } from "../../../utils/environmentCategory"
 import config from "../../../config"
 import { alignedColumns } from "../../../utils/alignment"
 import {
@@ -99,10 +100,10 @@ function LoganFields({ c }) {
         )}
       </Field>
       <Field label="Dominant profile" evidence={ev("prof_dominant")}>
-        {c.prof_dominant &&
-          `${profileName(c.prof_dominant)}${
+        {categoryLabel(c.prof_hist, c.prof_dominant) &&
+          `${categoryLabel(c.prof_hist, c.prof_dominant)}${
             c.prof_dominant_share != null
-              ? `, ${formatPercent(c.prof_dominant_share, 0)} of its samples`
+              ? `, ${formatPercent(c.prof_dominant_share, 0)} of its samples${isTied(c.prof_hist) ? " each" : ""}`
               : ""
           }`}
       </Field>
@@ -174,7 +175,7 @@ function NrFields({ c }) {
         {c.country}
       </Field>
       <Field label="Dominant profile" evidence={ev("prof_dominant")}>
-        {profileName(c.prof_dominant)}
+        {categoryLabel(c.prof_hist, c.prof_dominant)}
       </Field>
       <Field label="Nearest Plasticome" evidence={ev("nearest_pl")}>
         {c.nearest_pl &&

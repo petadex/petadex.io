@@ -7,6 +7,7 @@
 //     runs / BioSamples / BioProjects carry it, the representative BioSample's stated annotation, and the
 //     environment-category histogram over its BioSamples. The full sample list loads on request.
 import React, { useState } from "react"
+import { categoryWithShare } from "../../utils/environmentCategory"
 import config from "../../config"
 import {
   Card, Fields, ExtLink, HistogramBars, fmtInt, fmtNum, fmtPct, ncbiProtein, ncbiSra, ncbiBiosample, ncbiBioproject,
@@ -151,7 +152,7 @@ function LoganOrigin({ rec, annotation }) {
           <Fields cols={3} rows={[
             ["Measured temperature (median)", l.meas_temp_c != null ? `${fmtNum(l.meas_temp_c, 1)} °C` : null],
             ["Measured pH (median)", fmtNum(l.meas_ph, 1)],
-            ["Most common category", l.profile_dominant ? `${l.profile_dominant.replace(/_/g, " ")} (${fmtPct(l.profile_dominant_share)})` : null],
+            ["Most common category", categoryWithShare(l.profile_hist, l.profile_dominant, l.profile_dominant_share, fmtPct)],
           ]} />
         </div>
       )}

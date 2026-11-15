@@ -7,6 +7,7 @@
 // Facts only: sizes, source mix, CATH domain, organisms and sample categories as recorded. Nothing is ranked
 // beyond plain size order.
 import React, { useEffect, useState } from "react"
+import { categoryWithShare } from "../../utils/environmentCategory"
 import { Link } from "gatsby"
 import config from "../../config"
 import Container from "../common/Container"
@@ -105,7 +106,7 @@ function Samples({ row }) {
         ["BioSamples (Logan members)", fmtInt(row.t3_n_biosamples)],
         ["BioProjects", fmtInt(row.t3_n_bioprojects)],
         ["BioSamples with a category", fmtInt(row.t3_n_profiled)],
-        ["Most common category", row.t3_prof_dominant ? `${row.t3_prof_dominant.replace(/_/g, " ")} (${fmtPct(row.t3_prof_dominant_share)})` : null],
+        ["Most common category", categoryWithShare(hist, row.t3_prof_dominant, row.t3_prof_dominant_share, fmtPct)],
         ["Support", row.t3_support_tier],
         ["Measured temperature (median)", row.t3_meas_temp_median != null ? `${fmtNum(row.t3_meas_temp_median)} °C` : null],
         ["Measured pH (median)", fmtNum(row.t3_meas_ph_median)],

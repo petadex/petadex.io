@@ -5,6 +5,7 @@
 // Stratified by identity to the query: the closest relatives alone, then
 // looser, then every hit (the aggregator's own rows).
 import React, { useEffect, useMemo, useRef, useState } from "react"
+import { categoryLabel } from "../../../utils/environmentCategory"
 import {
   IDENTITY_STRATA,
   MIN_SEQUENCES_FOR_RATIO,
@@ -393,7 +394,7 @@ function ProfileHits({ members, onOpenRecord }) {
                 {formatPercent(share, 0)}
               </td>
               <td className={tdClass}>
-                {profileName(hit.card?.prof_dominant) || "—"}
+                {categoryLabel(hit.card?.prof_hist, hit.card?.prof_dominant) || "—"}
               </td>
             </tr>
           ))}

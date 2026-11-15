@@ -2,6 +2,7 @@
 // store records about each. Search rank order by default; every other order
 // and every filter is the viewer's choice. An accession opens its record.
 import React, { useMemo, useState } from "react"
+import { categoryLabel, categorySlug, isTied } from "../../../utils/environmentCategory"
 import {
   downloadCSV,
   downloadFile,
@@ -19,7 +20,6 @@ import {
   hitKeywords,
   listValue,
   onePerCluster,
-  profileName,
   sortHits,
   toFasta,
 } from "../../../utils/searchMetadata"
@@ -147,7 +147,7 @@ function toRow(hit, clusters, batch) {
     name: hit.name || listValue(c.enzyme_names)[0] || null,
     organism: hit.organism || c.organism || null,
     family_label: clusterLabel(c.c60),
-    profile_sort: profileName(c.prof_dominant),
+    profile_sort: categoryLabel(c.prof_hist, c.prof_dominant),
     country: c.country ?? null,
     family_enzymes: members.length || null,
     family_first: members.length
@@ -219,7 +219,7 @@ function HitRow({ row, totalHits, onOpenRecord, samplesStatus }) {
             {c.prof_dominant_share != null && c.prof_dominant_share < 1 && (
               <span className="text-muted-foreground">
                 {" "}
-                ({Math.round(c.prof_dominant_share * 100)} %)
+                ({Math.round(c.prof_dominant_share * 100)} %{isTied(c.prof_hist) ? " each" : ""})
               </span>
             )}
             <EvidenceBadge evidence="profile" />
@@ -421,7 +421,7 @@ export default function HitsView({
       h.identity?.toFixed(1) ?? "",
       h.evalue ?? "",
       h.query_coverage ?? "",
-      h.card?.prof_dominant || "",
+      categorySlug(h.card?.prof_hist, h.card?.prof_dominant) || "",
       h.card?.isolation_source || h.sample_isolation || "",
       h.keywords.join("; "),
       h.country || "",

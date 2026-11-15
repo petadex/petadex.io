@@ -7,6 +7,7 @@
 // every hit replaces the representatives' (built then, about a minute). A hit
 // opens its record.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { categoryLabel } from "../../../utils/environmentCategory"
 import { parseNewick } from "../../phyloTree/parseNewick"
 import {
   coverageDepth,
@@ -148,7 +149,7 @@ function hitSummary(hit) {
     return (c.enzyme_names || "").split(/\s*;\s*/)[0] || null
   if (hit?.db === "ncbi_nr") return c.organism || null
   if (hit?.db === "logan")
-    return c.prof_dominant ? c.prof_dominant.replace(/_/g, " ") : null
+    return categoryLabel(c.prof_hist, c.prof_dominant)
   return null
 }
 

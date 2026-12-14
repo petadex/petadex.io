@@ -18,7 +18,9 @@ import {
   queryDisplayName,
   queryFullTitle,
   recallQueryTitle,
+  recallTranslation,
 } from "../utils/queryTitle"
+import { frameLabel } from "../utils/translate.mjs"
 import Container from "../components/common/Container"
 import { LOADING_PROMPTS } from "../components/common/TerminalLoader"
 import {
@@ -456,6 +458,10 @@ const ResultsPage = () => {
     return () => stopAll()
   }, [sessionId]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Was this query translated from DNA in this browser? (The search itself only ever saw the protein.)
+  const [translation, setTranslation] = useState(null)
+  useEffect(() => setTranslation(recallTranslation(sessionId)), [sessionId])
+
   // Only once the result has landed: the header arrives with it.
   const pageName = metadata
     ? queryDisplayName(metadata.query_header, metadata.query_length)
@@ -509,6 +515,14 @@ const ResultsPage = () => {
             </>
           )}
         </nav>
+
+        {translation && (
+          <p className="text-sm text-muted-foreground -mt-2 mb-4">
+            Translated from DNA: frame {frameLabel(translation.frame)}, nt{" "}
+            {translation.ntStart.toLocaleString("en-US")}–{translation.ntEnd.toLocaleString("en-US")} of{" "}
+            {translation.ntLength.toLocaleString("en-US")}. Hit positions are in the translated protein.
+          </p>
+        )}
 
         {/* Main card */}
         <div className="card">

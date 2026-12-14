@@ -56,15 +56,11 @@ export const RulerRow = React.memo(({ startIdx, count, slotsPerLine }) => {
         <span
           key={i}
           className={[
-            "w-auto",
-            tick.isMajor
-              ? "text-2xs font-bold text-muted-foreground"
-              : tick.isMinor
-                ? "text-[9px] text-muted-foreground/70"
-                : "",
+            "w-auto font-mono tabular-nums",
+            tick.isMajor || tick.pos === 1 ? "text-[0.8125rem] text-muted-foreground" : "",
           ].join(" ")}
         >
-          {tick.isMajor ? tick.pos : tick.isMinor ? tick.pos : ""}
+          {tick.isMajor || tick.pos === 1 ? tick.pos : ""}
         </span>
       ))}
     </div>
@@ -73,25 +69,44 @@ export const RulerRow = React.memo(({ startIdx, count, slotsPerLine }) => {
 
 // ── Single AA span ─────────────────────────────────────────────────────────────
 export const AASpan = React.memo(
-  ({ char, position, colorScheme, isSelected, muted, onMouseDown, onMouseEnter }) => {
-    const bg = colorScheme?.[char] || "var(--surface-sunken)"
+  ({ char, position, colorScheme, colored = true, inRegion, mark, isSelected, muted, onMouseDown, onMouseEnter, className = "" }) => {
+    // mark: a catalytic residue (solid catalytic red, light text) — always shown, coloured or not.
+    // inRegion: inside the annotated region (catalytic core). Every residue in it, marked or not, coloured or not,
+    // carries a bar in --core-strong just beneath the cell, so the core reads as one unbroken span whatever the
+    // residue's fill; plain residues are also tinted --core. Pass the region's label (a string) to name it in the
+    // tooltip.
+    const bg = mark
+      ? "var(--catalytic, var(--accent))"
+      : colored
+        ? colorScheme?.[char] || "var(--surface-sunken)"
+        : inRegion
+          ? "var(--core, oklch(0.72 0.11 185 / 0.24))"
+          : "transparent"
+    const textColor = mark ? "text-white" : colored ? "text-gray-800" : "text-foreground"
     return (
       // eslint-disable-next-line jsx-a11y/no-static-element-interactions
       <span
         className={[
           "inline-flex items-center justify-center h-6",
           "font-mono text-sm font-semibold rounded-xs shrink-0 cursor-pointer",
-          "transition-all select-none text-gray-800",
+          "transition-all select-none",
+          className,
+          textColor,
+          mark ? "font-bold" : "",
           isSelected
-            ? "outline-2 outline-info outline-offset-1 brightness-90"
+            ? "outline-2 outline-foreground outline-offset-1"
             : muted
-              ? "saturate-50 brightness-90 hover:saturate-100 hover:brightness-100"
-              : "hover:brightness-90 hover:outline hover:outline-accent/50",
+              ? "opacity-50 hover:opacity-100"
+              : "hover:outline hover:outline-foreground/40",
         ].join(" ")}
-        style={{ backgroundColor: bg }}
+        style={{
+          backgroundColor: bg,
+          boxShadow: inRegion ? "0 3px 0 var(--core-strong, oklch(0.74 0.12 185))" : undefined,
+        }}
+        data-pos={position}
         onMouseDown={onMouseDown}
         onMouseEnter={onMouseEnter}
-        title={`${char} @ ${position}`}
+        title={`${char}${position}${mark ? `, ${mark}` : ""}${inRegion ? `, in ${typeof inRegion === "string" ? inRegion.toLowerCase() : "region"}` : ""}`}
       >
         {char}
       </span>

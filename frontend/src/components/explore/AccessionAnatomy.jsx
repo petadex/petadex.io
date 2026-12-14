@@ -10,6 +10,7 @@ import { SOURCES } from "../../utils/identifierDetect"
 import { SOURCE_COLORS } from "../v260701/SourceSplit"
 import { fmtInt, ncbiProtein, ncbiSra, clusterHref } from "../v260701/common"
 import { Link } from "gatsby"
+import Pager, { usePage } from "../common/Pager"
 
 /** 3.4e-6 -> "3.4e-06": scientific notation with a two-digit exponent, as HMMER and the PETadex files write it. */
 function evText(v) {
@@ -37,47 +38,27 @@ function parts(rec) {
   return [
     {
       key: "src", text: src, name: "Source",
-      body: <>
-        Where the protein comes from: <b>PL</b> {SOURCES.PL.name} ({SOURCES.PL.long}), <b>NR</b> {SOURCES.NR.name} ({SOURCES.NR.long})
-        or <b>LG</b> {SOURCES.LG.name} ({SOURCES.LG.long}). This one is from {s.name}.
-      </>,
+      body: <><b>PL</b> {SOURCES.PL.name}, <b>NR</b> {SOURCES.NR.name} or <b>LG</b> {SOURCES.LG.name}. This one is from {s.name}.</>,
     },
     {
       key: "num", text: num, name: "Protein number",
-      body: <>
-        Each source numbers its proteins from 1, so the same number can turn up in more than one source: PL223 and
-        NR223 are different proteins. The number is never used without its prefix; together they make the PETadex ID,
-        {" "}<b>{rec.id}</b>, used everywhere on the site.
-      </>,
+      body: <>Numbered from 1 within each source, so PL223 and NR223 are different proteins. Prefix + number is the PETadex ID, <b>{rec.id}</b>.</>,
     },
     {
       key: "hmm", text: c.hmm, name: "Core model",
-      body: <>
-        The PETadex hidden Markov model (HMM) that found this protein's catalytic core. Each model is built from one
-        component of known enzymes; a sub-model can be the best match, written with a suffix (like C001-3).
-      </>,
+      body: <>The PETadex HMM that found the catalytic core. A suffix (C001-3) marks a sub-model.</>,
     },
     {
       key: "ev", text: evText(c.evalue), name: "Match e-value",
-      body: <>
-        How many matches this good the model would find by chance: {sci(c.evalue)}. Smaller is stronger. Only proteins
-        whose best match is a complete core, with every catalytic residue, are in PETadex.
-      </>,
+      body: <>{sci(c.evalue)}: how often a match this good turns up by chance. Smaller is stronger.</>,
     },
     {
       key: "pos", text: [String(c.start), String(c.end)], name: "Core position",
-      body: <>
-        The core runs from residue {fmtInt(c.start)} to {fmtInt(c.end)} of this {fmtInt(rec.length)}-residue protein.
-        Identity at every cluster level is measured over the core only, not the full sequence.
-      </>,
+      body: <>Residues {fmtInt(c.start)}–{fmtInt(c.end)} of {fmtInt(rec.length)}. Cluster identity is measured over the core only.</>,
     },
     {
       key: "comp", text: c.component, name: "Component",
-      body: <>
-        The group of known enzymes (C001–C046) the core belongs to; each component sits in one of the 15 domains, so it
-        fixes the protein's fold. A protein with cores in two components has an ID for each, so the PETadex ID plus the
-        component is the unique key.
-      </>,
+      body: <>Known-enzyme group (C001–C046); it fixes the fold. A protein with two cores has one ID per component.</>,
     },
   ]
 }
@@ -90,66 +71,85 @@ function Marker({ n, on }) {
   )
 }
 
+function Accessions({ list }) {
+  const pg = usePage(list, 12)
+  return (
+    <>
+      <ul className="list-none m-0 p-0 flex flex-wrap gap-x-3 gap-y-1 text-base">
+        {pg.rows.map(a => (
+          <li key={a}><a href={ncbiProtein(a)} target="_blank" rel="noopener noreferrer" className="text-info hover:underline">{a} ↗</a></li>
+        ))}
+      </ul>
+      <Pager {...pg} label="accessions" />
+    </>
+  )
+}
+
 export default function AccessionAnatomy({ rec, isExample }) {
+  const [sel, setSel] = useState(0)
   const [hot, setHot] = useState(null)
   if (!rec?.core) return <p className="text-base text-muted-foreground m-0">Loading…</p>
   const ps = parts(rec)
-  const hover = key => ({ onMouseEnter: () => setHot(key), onMouseLeave: () => setHot(null), onFocus: () => setHot(key), onBlur: () => setHot(null) })
+  const shown = hot ?? sel
+  const p = ps[shown]
+  const hover = i => ({ onMouseEnter: () => setHot(i), onMouseLeave: () => setHot(null) })
 
   // The ID as written: PL 1 | C001 | 9.3e-40 | 48 | 261 | C001 (no "|" between prefix and number).
   const segs = []
-  ps.forEach((p, i) => {
-    const texts = Array.isArray(p.text) ? p.text : [p.text]
+  ps.forEach((part, i) => {
+    const texts = Array.isArray(part.text) ? part.text : [part.text]
     texts.forEach((t, j) => {
       if (i > 1 || j > 0) segs.push({ sep: true, key: `sep-${i}-${j}` })
-      segs.push({ part: p, n: i + 1, t, key: `${p.key}-${j}` })
+      segs.push({ part, i, t, key: `${part.key}-${j}` })
     })
   })
 
-  const coreId = `${rec.id}|${rec.core.hmm}|${evText(rec.core.evalue)}|${rec.core.start}|${rec.core.end}|${rec.core.component}`
   const levels = [[90, "enzyme"], [60, "family"], [30, "superfamily"]]
+  const navBtn = "rounded-md border border-border px-3 py-1.5 text-base text-info hover:bg-secondary disabled:opacity-40 disabled:hover:bg-transparent"
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_480px] gap-6 items-start">
       <div>
         <p className="text-sm text-muted-foreground mt-0 mb-2">
-          {isExample ? "Example: " : ""}{rec.id}'s catalytic-core ID, the sequence ID the PETadex clustering files use for it
+          {isExample ? "Example: " : ""}{rec.id}'s catalytic-core ID. Click a part.
         </p>
-        <p className="m-0 text-2xl sm:text-3xl font-semibold text-foreground break-all leading-relaxed" aria-label={coreId}>
-          {segs.map(s => s.sep
-            ? <span key={s.key} aria-hidden="true" className="text-muted-foreground font-normal px-0.5">|</span>
+        <p className="m-0 text-2xl sm:text-3xl font-semibold text-foreground break-all leading-relaxed">
+          {segs.map(sg => sg.sep
+            ? <span key={sg.key} aria-hidden="true" className="text-muted-foreground font-normal px-0.5">|</span>
             : (
-              <span key={s.key} aria-hidden="true" {...hover(s.part.key)}
-                className={`relative inline-block rounded px-0.5 cursor-default transition-colors ${hot === s.part.key ? "bg-info/20" : ""}`}
-                style={s.part.key === "src" ? { color: SOURCE_COLORS[rec.src] } : undefined}>
-                <sup className="text-sm font-normal text-muted-foreground mr-0.5">{s.n}</sup>{s.t}
-              </span>
+              <button key={sg.key} type="button" onClick={() => setSel(sg.i)} {...hover(sg.i)} aria-label={`${sg.part.name}: ${sg.t}`}
+                className={`relative inline-block rounded px-0.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-info ${shown === sg.i ? "bg-info/20" : "hover:bg-info/10"}`}
+                style={sg.part.key === "src" ? { color: SOURCE_COLORS[rec.src] } : undefined}>
+                <sup className="text-sm font-normal text-muted-foreground mr-0.5">{sg.i + 1}</sup>{sg.t}
+              </button>
             ))}
         </p>
 
-        <ol className="list-none m-0 mt-5 p-0 space-y-3">
-          {ps.map((p, i) => (
-            <li key={p.key} tabIndex={0} {...hover(p.key)}
-              className={`flex gap-3 rounded-lg p-2 -mx-2 outline-none focus-visible:ring-2 focus-visible:ring-info transition-colors ${hot === p.key ? "bg-secondary/60" : ""}`}>
-              <Marker n={i + 1} on={hot === p.key} />
-              <div>
-                <h3 className="m-0 text-xl font-semibold text-foreground">
-                  {p.name} <span className="font-normal text-muted-foreground">{Array.isArray(p.text) ? p.text.join(" – ") : p.text}</span>
-                </h3>
-                <p className="text-base text-secondary-foreground mt-1 mb-0">{p.body}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
+        <div className="card p-5 mt-5" aria-live="polite">
+          <div className="flex items-center gap-3">
+            <Marker n={shown + 1} on />
+            <h3 className="m-0 text-xl font-semibold text-foreground">
+              {p.name} <span className="font-normal text-muted-foreground">{Array.isArray(p.text) ? p.text.join(" – ") : p.text}</span>
+            </h3>
+          </div>
+          <p className="text-base text-secondary-foreground mt-2 mb-0">{p.body}</p>
+          <div className="flex items-center justify-between mt-4">
+            <button type="button" className={navBtn} onClick={() => setSel(sel - 1)} disabled={sel === 0}>‹ Prev</button>
+            <span className="flex gap-1.5" aria-hidden="true">
+              {ps.map((x, i) => (
+                <button key={x.key} type="button" tabIndex={-1} title={x.name} onClick={() => setSel(i)}
+                  className={`w-2 h-2 rounded-full ${i === sel ? "bg-info" : "bg-secondary"}`} />
+              ))}
+            </span>
+            <button type="button" className={navBtn} onClick={() => setSel(sel + 1)} disabled={sel === ps.length - 1}>Next ›</button>
+          </div>
+        </div>
       </div>
 
       <div className="space-y-4 w-full max-w-[480px] mx-auto lg:max-w-none">
         <div className="card p-7">
           <h3 className="m-0 text-2xl font-semibold text-foreground">Cluster names</h3>
-          <p className="text-base text-secondary-foreground mt-2 mb-3">
-            A cluster has no ID of its own: it takes the PETadex ID of its centroid protein, and the level is written
-            with it. {rec.id}'s clusters:
-          </p>
+          <p className="text-base text-secondary-foreground mt-2 mb-3">Named after their centroid protein, plus the level.</p>
           <ul className="list-none m-0 p-0 space-y-1.5 text-base">
             {levels.map(([l, word]) => {
               const id = rec.clusters?.[`c${l}`]
@@ -157,12 +157,11 @@ export default function AccessionAnatomy({ rec, isExample }) {
                 <li key={l} className="flex flex-wrap gap-x-2">
                   <span className="w-40 text-muted-foreground">{l} % {word}</span>
                   <Link to={clusterHref(l, id)} className="text-info hover:underline">/cluster/{l}/{id}</Link>
-                  {id === rec.id && <span className="text-muted-foreground">(it is the centroid)</span>}
+                  {id === rec.id && <span className="text-muted-foreground">(centroid)</span>}
                 </li>
               ) : null
             })}
           </ul>
-          <p className="text-sm text-muted-foreground mt-3 mb-0">The same centroid can lead a cluster at several levels, so the level is always part of the name.</p>
         </div>
 
         <div className="card p-7">
@@ -170,29 +169,21 @@ export default function AccessionAnatomy({ rec, isExample }) {
           {rec.src === "LG" ? (
             rec.logan ? (
               <>
-                <p className="text-base text-secondary-foreground mt-2 mb-3">
-                  Logan proteins have no accession in other databases. They are traced to the contig they were assembled from:
-                </p>
+                <p className="text-base text-secondary-foreground mt-2 mb-3">No external accession; traced to its source contig:</p>
                 <p className="text-xl font-semibold text-foreground m-0 break-all">{rec.logan.run}_{rec.logan.contig}</p>
                 <ul className="list-none m-0 mt-2 p-0 space-y-1 text-base text-secondary-foreground">
-                  <li><b className="text-foreground">{rec.logan.run}</b>: the SRA sequencing run (<a href={ncbiSra(rec.logan.run)} target="_blank" rel="noopener noreferrer" className="text-info hover:underline">NCBI ↗</a>)</li>
-                  <li><b className="text-foreground">{rec.logan.contig}</b>: the contig number within Logan's assembly of that run</li>
-                  {rec.logan.ka != null && <li>k-mer abundance <b className="text-foreground">{rec.logan.ka}</b>: how deeply the contig was covered by reads</li>}
+                  <li><b className="text-foreground">{rec.logan.run}</b> SRA run (<a href={ncbiSra(rec.logan.run)} target="_blank" rel="noopener noreferrer" className="text-info hover:underline">NCBI ↗</a>)</li>
+                  <li><b className="text-foreground">{rec.logan.contig}</b> contig in that run</li>
+                  {rec.logan.ka != null && <li><b className="text-foreground">{rec.logan.ka}</b> k-mer abundance</li>}
                 </ul>
               </>
-            ) : <p className="text-base text-secondary-foreground mt-2 mb-0">Logan proteins have no accession in other databases.</p>
+            ) : <p className="text-base text-secondary-foreground mt-2 mb-0">No external accession.</p>
           ) : (
             <>
               <p className="text-base text-secondary-foreground mt-2 mb-3">
-                {SOURCES[rec.src].name} proteins keep their accessions in other databases (GenBank, RefSeq, UniProt or PDB chains).
-                {rec.n_accessions > 1 ? ` ${rec.id} has ${fmtInt(rec.n_accessions)}; all of them find it in the lookup above.` : " The lookup above finds a protein by any of them."}
+                {rec.n_accessions > 1 ? `${fmtInt(rec.n_accessions)} accessions` : "Accessions"}; the lookup finds {rec.id} by any of them.
               </p>
-              <ul className="list-none m-0 p-0 flex flex-wrap gap-x-3 gap-y-1 text-base">
-                {(rec.accessions || (rec.accession ? [rec.accession] : [])).slice(0, 12).map(a => (
-                  <li key={a}><a href={ncbiProtein(a)} target="_blank" rel="noopener noreferrer" className="text-info hover:underline">{a} ↗</a></li>
-                ))}
-                {(rec.accessions?.length || 0) > 12 && <li className="text-muted-foreground">+{fmtInt(rec.accessions.length - 12)} more</li>}
-              </ul>
+              <Accessions list={rec.accessions || (rec.accession ? [rec.accession] : [])} />
             </>
           )}
         </div>

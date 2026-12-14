@@ -15,7 +15,8 @@ import config from "../../config"
 
 // Deterministic per-domain hue (same golden-angle scheme used for family colors
 // elsewhere) so a domain's track block and its legend swatch always match.
-const domainHue = i => (i * 137.508) % 360
+// Starts at blue so a domain block never reads as the catalytic-residue red drawn on it.
+const domainHue = i => (210 + i * 137.508) % 360
 
 // Small caret marking a domain boundary (start or end) on the SEQUENCE axis,
 // with its residue-position label. `leftPct` is the boundary position along the
@@ -32,7 +33,7 @@ function BoundaryTick({ leftPct, pos, hue, dim }) {
       <svg width="9" height="6" viewBox="0 0 9 6" aria-hidden="true">
         <path d="M4.5 0 L9 6 L0 6 Z" fill={`hsl(${hue} 65% 45%)`} />
       </svg>
-      <span className="text-[9px] leading-none font-mono text-muted-foreground mt-0.5">
+      <span className="text-[0.8125rem] leading-none font-mono text-muted-foreground mt-1">
         {pos}
       </span>
     </div>
@@ -61,15 +62,15 @@ function HmmStateMap({ residues, states }) {
 
   return (
     <div className="mt-3 pt-3 border-t border-border/60">
-      <p className="text-2xs font-medium text-muted-foreground m-0 mb-3">
+      <p className="text-sm text-muted-foreground m-0 mb-3">
         Hit catalytic residues · PAZy HMM match-state coordinates{" "}
         <span className="font-normal text-muted-foreground/80">
           (model positions, not sequence residues)
         </span>
       </p>
-      <div className="relative h-8">
+      <div className="relative h-11">
         {/* HMM model axis line */}
-        <div className="absolute left-0 right-0 bottom-3 h-px bg-border" />
+        <div className="absolute left-0 right-0 bottom-4 h-px bg-border" />
         {pairs.map((p, i) => (
           <div
             key={`${p.residue}-${p.state}-${i}`}
@@ -77,7 +78,7 @@ function HmmStateMap({ residues, states }) {
             style={{ left: `${pct(p.state)}%`, transform: "translateX(-50%)" }}
             title={`Catalytic ${p.residue} at HMM match state ${p.state}`}
           >
-            <span className="text-2xs font-mono font-semibold text-foreground leading-none">
+            <span className="text-sm font-mono font-semibold text-foreground leading-none">
               {p.residue}
             </span>
             {/* arrow points DOWN at the model axis */}
@@ -90,13 +91,13 @@ function HmmStateMap({ residues, states }) {
             >
               <path d="M4.5 6 L9 0 L0 0 Z" fill="hsl(150 60% 38%)" />
             </svg>
-            <span className="text-[9px] font-mono text-muted-foreground leading-none">
+            <span className="text-[0.8125rem] font-mono text-muted-foreground leading-none">
               {p.state}
             </span>
           </div>
         ))}
       </div>
-      <div className="flex justify-between text-[9px] font-mono text-muted-foreground/80">
+      <div className="flex justify-between text-[0.8125rem] font-mono text-muted-foreground">
         <span>match state 1</span>
         <span>{maxState}</span>
       </div>
@@ -124,7 +125,7 @@ function HmmStateMap({ residues, states }) {
  *   onToggle: (i: number) => void,
  * }} props
  */
-function DomainTrack({ domains, seqLength, selectedIdx, onToggle }) {
+function DomainTrack({ domains, seqLength, selectedIdx, onToggle, onSelectResidue, showLegend = true }) {
   const len = Number(seqLength)
   if (!Number.isFinite(len) || len <= 0 || !domains?.length) return null
 
@@ -132,10 +133,50 @@ function DomainTrack({ domains, seqLength, selectedIdx, onToggle }) {
 
   return (
     <div className="mb-5">
-      <div className="flex justify-between text-2xs text-muted-foreground font-mono mb-1">
+      <div className="flex justify-between text-[0.8125rem] text-muted-foreground font-mono mb-1">
         <span>1</span>
         <span>{len} aa</span>
       </div>
+
+      {/* Catalytic residues that sit at known positions in THIS sequence (catalytic_positions), pinned above the
+          line. Selecting one highlights it in the sequence viewer. */}
+      {domains.some(d => d.catalytic_positions?.length) && (
+        <div className="relative h-16 mb-1">
+          {(() => {
+            // Two label rows: a pin too close to the previous one on the lower row is lifted to the upper row.
+            let lastLow = -Infinity
+            return domains
+              .flatMap(d => d.catalytic_positions || [])
+              .sort((a, b) => a.pos - b.pos)
+              .map(r => {
+                const pct = ((r.pos - 0.5) / len) * 100
+                const up = pct - lastLow < 12
+                if (!up) lastLow = pct
+                return { ...r, pct, up }
+              })
+          })().map(r => {
+            const pct = r.pct
+            return (
+              <button
+                type="button"
+                key={`pin-${r.pos}`}
+                onClick={() => onSelectResidue?.(r.pos)}
+                title={`${r.char}${r.pos}: show in the sequence`}
+                className="absolute bottom-0 flex flex-col items-center bg-transparent border-0 p-0 cursor-pointer"
+                style={{ left: `${pct}%`, transform: "translateX(-50%)" }}
+              >
+                <span
+                  className="rounded-xs px-1.5 py-px font-mono text-sm font-bold text-white leading-snug"
+                  style={{ background: "var(--catalytic, var(--accent))" }}
+                >
+                  {r.char}{r.pos}
+                </span>
+                <span className={`block w-0.5 ${r.up ? "h-10" : "h-3"}`} style={{ background: "var(--catalytic, var(--accent))" }} />
+              </button>
+            )
+          })}
+        </div>
+      )}
 
       {/* Schematic line: the whole sequence as the base bar, domains as scaled
           selectable blocks positioned along it. */}
@@ -175,7 +216,7 @@ function DomainTrack({ domains, seqLength, selectedIdx, onToggle }) {
                 backgroundColor: `hsl(${domainHue(i)} 65% 52% / 0.9)`,
               }}
             >
-              <span className="text-2xs font-medium text-white px-1 truncate">
+              <span className="text-sm font-medium text-white px-1 truncate">
                 {d.domain || d.pazy_hmm_id}
               </span>
             </button>
@@ -213,7 +254,7 @@ function DomainTrack({ domains, seqLength, selectedIdx, onToggle }) {
 
       {/* Legend: domain name + exact residue range, color-matched to the track.
           Also selectable, mirroring the blocks. */}
-      <div className="flex flex-wrap gap-x-2 gap-y-1 mt-2">
+      {showLegend && <div className="flex flex-wrap gap-x-2 gap-y-1 mt-2">
         {domains.map((d, i) => {
           const active = selectedIdx === i
           return (
@@ -223,7 +264,7 @@ function DomainTrack({ domains, seqLength, selectedIdx, onToggle }) {
               onClick={() => onToggle(i)}
               aria-pressed={active}
               className={[
-                "inline-flex items-center gap-1.5 text-2xs rounded px-1.5 py-0.5 transition-colors",
+                "inline-flex items-center gap-1.5 text-sm rounded px-1.5 py-0.5 transition-colors",
                 "focus:outline-none focus:ring-1 focus:ring-foreground/40",
                 active
                   ? "bg-secondary text-foreground"
@@ -243,20 +284,83 @@ function DomainTrack({ domains, seqLength, selectedIdx, onToggle }) {
             </button>
           )
         })}
-      </div>
+      </div>}
 
       {hasSelection && (
-        <p className="text-2xs text-muted-foreground mt-1.5 m-0">
+        <p className="text-sm text-muted-foreground mt-1.5 m-0">
           Highlighting residues {domains[selectedIdx]?.domain_start}–
-          {domains[selectedIdx]?.domain_end} in the sequence above. Click again
-          to clear.
+          {domains[selectedIdx]?.domain_end} in the sequence. Click again to
+          clear.
         </p>
       )}
     </div>
   )
 }
 
-function Domain({ d }) {
+/**
+ * Feature tracks (InterPro / Nightingale style): one labelled row per feature over the same 1..length axis —
+ * a ruler, the HMM domain(s), and the catalytic residues at their positions in THIS sequence. Selecting a domain or a
+ * residue highlights it in the sequence viewer (via the panel's callbacks).
+ */
+function FeatureTracks({ domains, seqLength, selectedIdx, onToggle, onSelectResidue, domainColor, domainInk }) {
+  const len = Number(seqLength)
+  if (!Number.isFinite(len) || len <= 0) return null
+  const pct = p => ((p - 0.5) / len) * 100
+  let step = 5000
+  for (const s of [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000]) if (len / s <= 10) { step = s; break }
+  const ticks = [1]
+  for (let t = step; t < len; t += step) if ((len - t) / len > 0.04) ticks.push(t)
+  ticks.push(len)
+  const residues = domains.flatMap(d => d.catalytic_positions || []).sort((a, b) => a.pos - b.pos)
+  const label = "text-[0.9375rem] text-muted-foreground"
+  return (
+    <div className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-x-4 gap-y-4 items-center">
+      <span className={label}>Position</span>
+      <div className="relative h-7 border-b border-border-strong" aria-hidden="true">
+        {ticks.map((t, i) => (
+          <span key={t} className="absolute bottom-0 flex flex-col items-center"
+            style={{ left: `${pct(t)}%`, transform: i === 0 ? "none" : i === ticks.length - 1 ? "translateX(-100%)" : "translateX(-50%)" }}>
+            <span className="text-[0.8125rem] font-mono tabular-nums text-muted-foreground leading-none">{t}</span>
+            <span className="block w-px h-2 mt-1 bg-border-strong" />
+          </span>
+        ))}
+      </div>
+
+      <span className={label}>HMM domain</span>
+      <div className="relative h-7">
+        {domains.map((d, i) => {
+          const start = Math.max(1, Number(d.domain_start) || 1)
+          const end = Math.min(len, Number(d.domain_end) || len)
+          if (!(end >= start)) return null
+          const active = selectedIdx === i
+          return (
+            <button type="button" key={`${d.pazy_hmm_id}-${i}`} onClick={() => onToggle(i)} aria-pressed={active}
+              title={`${d.domain || d.pazy_hmm_id}, residues ${start}–${end}: ${active ? "selected" : "highlight in the sequence"}`}
+              className={`absolute top-0 h-full rounded-sm border-0 cursor-pointer overflow-hidden flex items-center justify-center text-sm font-medium ${domainInk ? "" : "text-white"} ${active ? "ring-2 ring-foreground" : "hover:brightness-110"}`}
+              style={{ left: `${pct(start)}%`, width: `${pct(end + 0.5) - pct(start - 0.5)}%`, backgroundColor: domainColor || `hsl(${domainHue(i)} 60% 48%)`, color: domainInk }}>
+              <span className="truncate px-2">{d.domain || d.pazy_hmm_id}, {start}–{end}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      <span className={label}>Catalytic residues</span>
+      <div className="relative h-7">
+        <div className="absolute left-0 right-0 top-1/2 h-px bg-border" />
+        {residues.length === 0 && <span className="relative text-sm text-muted-foreground bg-card pr-2">None recorded at a sequence position</span>}
+        {residues.map(r => (
+          <button type="button" key={r.pos} onClick={() => onSelectResidue?.(r.pos)} title={`${r.char}${r.pos}: show in the sequence`}
+            className="absolute top-0 h-full rounded-xs border-0 px-1.5 font-mono text-sm font-bold text-white cursor-pointer"
+            style={{ left: `${pct(r.pos)}%`, transform: "translateX(-50%)", background: "var(--catalytic, var(--accent))" }}>
+            {r.char}{r.pos}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function Domain({ d, onSelectResidue, compact = false }) {
   const residues = Array.isArray(d.catalytic_residues)
     ? d.catalytic_residues.filter(Boolean)
     : []
@@ -265,17 +369,17 @@ function Domain({ d }) {
     : []
 
   return (
-    <div className="rounded-lg border border-border bg-surface-raised p-4">
+    <div className={`rounded-lg border border-border bg-surface-raised ${compact ? "p-3" : "p-4"}`}>
       <div className="flex items-baseline justify-between gap-3 flex-wrap">
         <h3 className="text-base font-semibold text-foreground m-0">
           {d.domain || "PAZy HMM domain"}
         </h3>
-        <span className="font-mono text-xs text-muted-foreground">
+        <span className="font-mono text-sm text-muted-foreground">
           residues {d.domain_start}–{d.domain_end}
         </span>
       </div>
 
-      <p className="text-sm text-secondary-foreground mt-2 mb-0">
+      <p className="text-base text-secondary-foreground mt-2 mb-0 leading-relaxed">
         Matched {d.hmm_source || "PAZy HMM"}{" "}
         <span className="font-mono text-foreground">{d.pazy_hmm_id}</span> over
         residues {d.domain_start}–{d.domain_end}.
@@ -283,9 +387,26 @@ function Domain({ d }) {
           <>
             {" "}
             Catalytic residues{" "}
-            <span className="font-mono text-foreground">
-              {residues.join(", ")}
-            </span>{" "}
+            {d.catalytic_positions?.length ? (
+              d.catalytic_positions.map((r, i) => (
+                <React.Fragment key={r.pos}>
+                  {i > 0 && " "}
+                  <button
+                    type="button"
+                    onClick={() => onSelectResidue?.(r.pos)}
+                    title="Show in the sequence"
+                    className="rounded-xs px-1.5 font-mono font-bold text-white border-0 cursor-pointer"
+                    style={{ background: "var(--catalytic, var(--accent))" }}
+                  >
+                    {r.char}{r.pos}
+                  </button>
+                </React.Fragment>
+              ))
+            ) : (
+              <span className="font-mono text-foreground">
+                {residues.join(", ")}
+              </span>
+            )}{" "}
             present
             {states.length > 0 && (
               <>
@@ -299,10 +420,10 @@ function Domain({ d }) {
         )}
       </p>
 
-      {states.length > 0 && <HmmStateMap residues={residues} states={states} />}
+      {states.length > 0 && !compact && <HmmStateMap residues={residues} states={states} />}
 
       {d.evidence_type && (
-        <p className="text-xs text-muted-foreground mt-2 mb-0">
+        <p className="text-sm text-muted-foreground mt-2 mb-0">
           Evidence: {d.evidence_type}
           {d.date_performed
             ? ` · ${String(d.date_performed).slice(0, 10)}`
@@ -324,6 +445,19 @@ export default function CatalyticDomainsPanel({
   orfId,
   seqLength,
   onSelectDomain,
+  // (pos) => void: a catalytic residue was chosen (domains carrying catalytic_positions only).
+  onSelectResidue,
+  // compact: tighter padding and no separate HMM match-state map (the states stay in the text), for one-screen pages.
+  compact = false,
+  // show: "all" (track, then the domain details: the long-standing panel), "tracks" (feature tracks only),
+  // or "evidence" (the domain details only).
+  show = "all",
+  // domainColor / domainInk: one CSS colour for every domain block in the feature tracks, and its text colour (e.g.
+  // the record page's var(--core-strong) / var(--core-ink), so the track matches the core in the sequence). Default:
+  // a hue per domain, white text.
+  domainColor,
+  domainInk,
+  className = "",
   domains: preloaded = null,
   title = "Catalytic domains",
   note = "Deterministic PAZy HMM matches with coordinates — shown as evidence, not a function assignment.",
@@ -396,33 +530,45 @@ export default function CatalyticDomainsPanel({
   if (status === "idle" || status === "loading") return null
 
   return (
-    <section className="card p-6">
+    <section className={`card ${compact ? "p-5" : "p-6"} ${className}`}>
       <div className="flex items-center gap-2 mb-1">
-        <h2 className="text-lg font-semibold text-foreground m-0">
+        <h2 className="text-xl font-semibold text-foreground m-0">
           {title}
         </h2>
-        <span className="inline-flex items-center rounded-full bg-success/15 px-2.5 py-0.5 text-xs font-medium text-success">
-          Factual · HMM evidence
+        <span className="inline-flex items-center rounded-full bg-success/15 px-2.5 py-0.5 text-sm font-medium text-success">
+          HMM evidence
         </span>
       </div>
-      <p className="text-xs text-muted-foreground mt-1 mb-4">
+      <p className="text-[0.9375rem] text-muted-foreground mt-1 mb-4">
         {note}
       </p>
 
-      {status === "ready" && (
-        <>
+      {status === "ready" && show === "tracks" && (
+        <FeatureTracks domains={domains} seqLength={seqLength} selectedIdx={selectedIdx}
+          onToggle={toggleDomain} onSelectResidue={onSelectResidue} domainColor={domainColor} domainInk={domainInk} />
+      )}
+      {status === "ready" && show === "evidence" && (
+        <div className="space-y-3">
+          {domains.map((d, i) => <Domain key={`${d.pazy_hmm_id}-${i}`} d={d} onSelectResidue={onSelectResidue} />)}
+        </div>
+      )}
+      {status === "ready" && show === "all" && (
+        // compact: the track and the domain details side by side, to keep the panel short.
+        <div className={compact ? "grid grid-cols-1 xl:grid-cols-2 gap-x-6 items-start" : ""}>
           <DomainTrack
             domains={domains}
             seqLength={seqLength}
             selectedIdx={selectedIdx}
             onToggle={toggleDomain}
+            onSelectResidue={onSelectResidue}
+            showLegend={!(compact && domains.length === 1)}
           />
           <div className="space-y-3">
             {domains.map((d, i) => (
-              <Domain key={`${d.pazy_hmm_id}-${i}`} d={d} />
+              <Domain key={`${d.pazy_hmm_id}-${i}`} d={d} onSelectResidue={onSelectResidue} compact={compact} />
             ))}
           </div>
-        </>
+        </div>
       )}
 
       {status === "empty" && (

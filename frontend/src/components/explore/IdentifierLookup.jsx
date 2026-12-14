@@ -8,11 +8,12 @@
 //
 // API: GET /api/sequence/:id, GET /api/lookup?q=, GET /api/runs/:id/lgs, GET /api/biosamples/:id/lgs.
 import React, { useEffect, useMemo, useState } from "react"
-import { Link } from "gatsby"
+import { Link, withPrefix } from "gatsby"
 import config from "../../config"
 import { detectIdentifier, SOURCES } from "../../utils/identifierDetect"
-import { fmtInt, sequenceHref, clusterHref, ncbiSra } from "../v260701/common"
+import { fmtInt, sequenceHref, ncbiSra } from "../v260701/common"
 import { RUNGS, Glyph } from "./HierarchyLadder"
+import PathStrip, { pathOf } from "./PathStrip"
 
 const EXAMPLES = ["PL1", "WP_054022242.1", "LG852233853", "223", "ERR14790956"]
 const LEVEL_NAME = { 90: "Enzyme", 60: "Family", 30: "Superfamily" }
@@ -63,35 +64,19 @@ async function resolve(det) {
       return { type: "choices", items: ids.map(id => ({ id, label: `${id} (${SOURCES[id.slice(0, 2)].name})` })), note: `${det.accession} is linked to ${ids.length} PETadex proteins.` }
     }
     case "aa":
+    case "nt":
       return { type: "sequence", sequence: det.sequence }
     default:
       return { type: "none", message: det.note || "Type an ID or accession." }
   }
 }
 
-/** The protein's path, one entry per rung, for the strip here and the marks on the ladder. */
-export function pathOf(rec, domains) {
-  if (!rec) return null
-  const rows = rec.cluster_rows || {}
-  const dom = domains.find(d => d.fold === rec.core?.cath_fold)
-  return {
-    protein: { id: rec.id, href: sequenceHref(rec.id), note: `${fmtInt(rec.length)} residues` },
-    90: cell(90, rec.clusters?.c90, rows["90"], rec.id),
-    60: cell(60, rec.clusters?.c60, rows["60"], rec.id),
-    30: cell(30, rec.clusters?.c30, rows["30"], rec.id),
-    domain: { id: dom?.name || rec.core?.cath_fold || "–", note: dom?.cath_code ? `CATH ${dom.cath_code}` : null },
-  }
-}
-
-function cell(level, id, row, proteinId) {
-  if (!id) return { id: "–" }
-  const size = row?.member_count != null ? `${fmtInt(row.member_count)} protein${row.member_count === 1 ? "" : "s"}` : null
-  return { id, href: clusterHref(level, id), note: [size, id === proteinId ? "this protein is the centroid" : null].filter(Boolean).join(" · ") }
-}
+// The path helpers and strip live in ./PathStrip.jsx (the sequence pages use them too).
+export { pathOf } from "./PathStrip"
 
 function DetectLine({ det }) {
   if (det.kind === "empty") {
-    return <p className="text-sm text-muted-foreground m-0">A PETadex ID (PL, NR or LG), a GenBank, RefSeq, UniProt or PDB accession, an SRA run or BioSample, or a pasted FASTA header.</p>
+    return null
   }
   const src = det.id ? det.id.slice(0, 2) : null
   const rung = det.kind === "cluster" ? RUNGS.find(r => r.key === String(det.level)) : det.kind === "petadex" ? RUNGS[0] : null
@@ -102,32 +87,6 @@ function DetectLine({ det }) {
       {det.id && <span className="text-secondary-foreground">{det.id}{src && det.kind === "petadex" ? ` · ${SOURCES[src].name}` : ""}</span>}
       {det.note && <span className="text-muted-foreground">· {det.note}</span>}
     </p>
-  )
-}
-
-function PathStrip({ path, level }) {
-  const steps = [RUNGS[0], RUNGS[1], RUNGS[2], RUNGS[3], RUNGS[4]]
-  return (
-    <ol className="list-none m-0 p-0 grid grid-cols-1 sm:grid-cols-5 gap-2">
-      {steps.map((r, i) => {
-        const c = path[r.key]
-        const hit = level != null ? String(level) === r.key : r.key === "protein"
-        return (
-          <li key={r.key} className={`card p-3 flex sm:flex-col items-center sm:items-start gap-3 sm:gap-1 ${hit ? "ring-2 ring-info" : ""}`}>
-            <span className="flex items-center gap-2">
-              <Glyph rung={r} size={28} />
-              <span className="text-sm text-muted-foreground">{r.name}{i < 4 && <span aria-hidden="true" className="hidden sm:inline"> →</span>}</span>
-            </span>
-            <span className="min-w-0">
-              {c.href
-                ? <Link to={c.href} className="block text-xl font-semibold text-info hover:underline truncate">{c.id}</Link>
-                : <span className="block text-xl font-semibold text-foreground truncate" title={c.id}>{c.id}</span>}
-              {c.note && <span className="block text-sm text-muted-foreground">{c.note}</span>}
-            </span>
-          </li>
-        )
-      })}
-    </ol>
   )
 }
 
@@ -184,7 +143,11 @@ function Result({ res, domains }) {
         {" · "}{src?.name}{rec.organism?.name && <> · <i>{rec.organism.name}</i></>}
         {rec.accession && <> · {rec.accession}</>}
         {res.note && <span className="text-muted-foreground"> · {res.note}</span>}
-        {" "}<Link to={sequenceHref(rec.id)} className="text-info hover:underline">Open protein page →</Link>
+        {" "}
+        {/* New tab: the visitor is mid-lookup, so the result (and the ladder/accession marked with it) stays put. */}
+        <a href={withPrefix(sequenceHref(rec.id))} target="_blank" rel="noopener noreferrer" className="text-info hover:underline">
+          Open protein page ↗<span className="sr-only"> (opens in a new tab)</span>
+        </a>
       </p>
       <PathStrip path={path} level={level} />
       {level != null && (
@@ -247,19 +210,22 @@ export default function IdentifierLookup({ domains, onFound }) {
           value={q}
           onChange={e => setQ(e.target.value)}
           onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); run(q) } }}
-          placeholder="e.g. PL1, WP_054022242.1, LG852233853"
+          placeholder="PETadex ID, GenBank/UniProt/PDB accession, SRA run, BioSample or FASTA header"
           spellCheck={false}
           autoComplete="off"
           className="flex-1 min-w-0 resize-y rounded-md border border-input bg-background px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-info"
         />
         <button type="submit" disabled={busy || det.kind === "empty"} className="rounded-md border border-border px-4 py-2 text-base text-info hover:bg-secondary disabled:opacity-50">
-          {busy ? "Looking up…" : det.kind === "aa" ? "Search instead →" : "Look up"}
+          {busy ? "Looking up…" : det.kind === "aa" || det.kind === "nt" ? "Search instead →" : "Look up"}
         </button>
       </form>
       <div className="mt-2 min-h-[1.75rem]"><DetectLine det={det} /></div>
       <p className="text-sm text-muted-foreground mt-1 mb-0 flex flex-wrap gap-x-3 gap-y-1">
         <span>Try:</span>
         {EXAMPLES.map(x => <button key={x} type="button" onClick={() => pick(x)} className="text-info hover:underline">{x}</button>)}
+      </p>
+      <p className="text-sm text-muted-foreground mt-1 mb-0">
+        Have a sequence instead? <Link to="/search" className="text-info hover:underline">Search by similarity →</Link>
       </p>
       {shown && <div className="mt-5">{busy ? <p className="text-base text-muted-foreground m-0">Looking up…</p> : <Result res={shown} domains={domains} />}</div>}
     </div>

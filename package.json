@@ -1,0 +1,11 @@
+{
+  "name": "petadex-dev",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -k -n api,site -c blue,magenta \"npm --prefix backend run dev\" \"npm --prefix frontend run develop\"",
+    "install:all": "npm ci && npm --prefix backend ci && npm --prefix frontend ci"
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.0"
+  }
+}

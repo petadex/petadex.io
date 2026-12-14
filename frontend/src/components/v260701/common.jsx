@@ -33,30 +33,37 @@ export function SourceBadge({ src }) {
   )
 }
 
-export function Card({ title, badge, note, children }) {
+export function Card({ title, badge, note, children, className = "" }) {
   return (
-    <section className="card p-6">
-      <div className="flex items-center gap-2 mb-1 flex-wrap">
-        <h2 className="text-lg font-semibold text-foreground m-0">{title}</h2>
+    <section className={`card p-6 ${className}`}>
+      <div className="flex items-center gap-2 flex-wrap">
+        <h2 className="text-xl font-semibold text-foreground m-0">{title}</h2>
         {badge}
       </div>
-      {note && <p className="text-xs text-muted-foreground mt-1 mb-4">{note}</p>}
-      {!note && <div className="mb-3" />}
+      {note && <p className="text-[0.9375rem] text-muted-foreground mt-2 mb-5">{note}</p>}
+      {!note && <div className="mb-4" />}
       {children}
     </section>
   )
 }
 
-/** Label/value grid; rows with an empty value are dropped. */
+const COLS = {
+  2: "sm:grid-cols-2",
+  3: "sm:grid-cols-3",
+  // wide: a one-line facts strip on large screens (the sequence page's key facts).
+  wide: "grid-cols-2 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]",
+}
+
+/** Label/value grid; rows with an empty value are dropped. `cols`: 2, 3 or "wide". */
 export function Fields({ rows, cols = 2 }) {
   const shown = rows.filter(r => r && r[1] != null && r[1] !== "" && r[1] !== false)
   if (!shown.length) return null
   return (
-    <dl className={`grid grid-cols-1 ${cols === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"} gap-x-6 gap-y-3 m-0`}>
+    <dl className={`grid grid-cols-1 ${COLS[cols] || COLS[2]} gap-x-8 gap-y-4 m-0`}>
       {shown.map(([label, value]) => (
         <div key={label} className="min-w-0">
-          <dt className="text-xs text-muted-foreground">{label}</dt>
-          <dd className="m-0 text-sm text-foreground break-words">{value}</dd>
+          <dt className="text-sm text-muted-foreground">{label}</dt>
+          <dd className="m-0 mt-0.5 text-base text-foreground break-words">{value}</dd>
         </div>
       ))}
     </dl>
@@ -96,20 +103,20 @@ export function HistogramBars({ hist, unit }) {
   const max = entries[0][1]
   const total = entries.reduce((s, [, v]) => s + Number(v), 0)
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       {entries.map(([k, v]) => (
-        <div key={k} className="flex items-center gap-3 text-sm">
-          <span className="w-44 shrink-0 truncate text-secondary-foreground" title={k}>{k.replace(/_/g, " ")}</span>
-          <span className="flex-1 h-2.5 rounded bg-secondary overflow-hidden">
+        <div key={k} className="flex items-center gap-4 text-[0.9375rem]">
+          <span className="w-48 shrink-0 truncate text-foreground" title={k}>{k.replace(/_/g, " ")}</span>
+          <span className="flex-1 h-3 rounded-sm bg-secondary overflow-hidden">
             <span className="block h-full bg-info/70" style={{ width: `${(100 * v) / max}%` }} />
           </span>
-          <span className="w-28 shrink-0 text-right font-mono text-xs text-muted-foreground">
+          <span className="w-32 shrink-0 text-right tabular-nums text-sm text-muted-foreground">
             {fmtInt(v)} ({(100 * v) / total < 1 ? "<1" : ((100 * v) / total).toFixed(0)} %)
           </span>
         </div>
       ))}
       {unit && (
-        <p className="text-xs text-muted-foreground mt-2 mb-0">
+        <p className="text-sm text-muted-foreground mt-3 mb-0">
           Counts are {unit}; shares are of the {fmtInt(total)} counted.
         </p>
       )}

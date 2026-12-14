@@ -7,6 +7,7 @@
 import React, { useState } from "react"
 import { fmtInt } from "../v260701/common"
 import { SourceBar, SourceSplitTable, SOURCE_COLORS } from "../v260701/SourceSplit"
+import Pager, { usePage } from "../common/Pager"
 
 /** The wiki's Clustering page; each level has a child page, Clustering-<Level>. */
 export const CLUSTERING_WIKI = "https://github.com/petadex/petadex.io/wiki/Clustering"
@@ -112,6 +113,7 @@ function Inspector({ rung, summary }) {
   const lv = summary.levels.find(l => String(l.level) === rung.key)
   const isCluster = ["90", "60", "30"].includes(rung.key)
   const n = rung.key === "domain" ? summary.domains.length : lv?.n
+  const folds = usePage([...summary.domains].sort((a, b) => b.n_proteins - a.n_proteins), 5)
   return (
     <div className="card p-7 h-full" aria-live="polite">
       <div className="flex items-center gap-4 mb-1">
@@ -128,7 +130,6 @@ function Inspector({ rung, summary }) {
           <h4 className="text-xl font-semibold text-secondary-foreground mt-5 mb-2">Where the proteins come from</h4>
           <SourceBar counts={lv.members} height="h-3.5" />
           <div className="mt-3"><SourceSplitTable counts={lv.members} unit="proteins" textSize="text-base" /></div>
-          <p className="text-base text-muted-foreground mt-4 mb-0">Each protein is counted once, under the database it was taken from.</p>
         </>
       )}
 
@@ -142,9 +143,9 @@ function Inspector({ rung, summary }) {
 
       {rung.key === "domain" && (
         <>
-          <h4 className="text-xl font-semibold text-secondary-foreground mt-5 mb-2">Proteins per fold, by source</h4>
+          <h4 className="text-xl font-semibold text-secondary-foreground mt-5 mb-2" title="Bar length is the fold's share of all proteins.">Proteins per fold, by source</h4>
           <ul className="list-none m-0 p-0 space-y-2">
-            {[...summary.domains].sort((a, b) => b.n_proteins - a.n_proteins).map(d => (
+            {folds.rows.map(d => (
               <li key={d.fold} className="flex items-center gap-2 text-base">
                 <span className="w-52 shrink-0 truncate" title={d.name || d.fold}>{d.name || d.fold}</span>
                 <span className="flex-1"><SourceBar counts={d.members} total={summary.levels[0].n} /></span>
@@ -152,7 +153,7 @@ function Inspector({ rung, summary }) {
               </li>
             ))}
           </ul>
-          <p className="text-base text-muted-foreground mt-4 mb-0">Bar length is the fold's share of all proteins.</p>
+          <Pager {...folds} label="folds" />
         </>
       )}
 
@@ -162,7 +163,7 @@ function Inspector({ rung, summary }) {
         rel="noopener noreferrer"
         className="inline-block mt-5 rounded-md border border-border px-4 py-2 text-base text-info hover:bg-secondary"
       >
-        How the {rung.name.toLowerCase()} level is defined ↗<span className="sr-only"> (opens the PETadex wiki in a new tab)</span>
+        How {rung.name.toLowerCase()}s are defined ↗<span className="sr-only"> (opens the PETadex wiki in a new tab)</span>
       </a>
     </div>
   )
@@ -190,9 +191,8 @@ export default function HierarchyLadder({ summary, path }) {
               className={`w-full flex items-center gap-4 px-3 rounded-lg text-left transition-colors ${active === r.key ? "bg-secondary/60" : "hover:bg-secondary/30"}`}
               style={{ height: ROW_H }}
             >
-              <span className="w-60 shrink-0">
+              <span className="w-44 shrink-0">
                 <span className="block text-xl font-semibold" style={{ color: nameColor(r) }}>{r.name}</span>
-                <span className="block text-base text-muted-foreground leading-snug">{r.sub}</span>
                 <span className="block text-base text-foreground mt-0.5">n = {fmtInt(countOf(r))}</span>
               </span>
               <span className="flex flex-col items-center shrink-0" style={{ height: ROW_H }}>
@@ -205,7 +205,7 @@ export default function HierarchyLadder({ summary, path }) {
         ))}
       </ol>
       <div className="lg:sticky lg:top-24 w-full max-w-[480px] mx-auto lg:max-w-none">
-        <Inspector rung={rung} summary={summary} />
+        <Inspector key={rung.key} rung={rung} summary={summary} />
         <p className="text-sm text-muted-foreground mt-3 mb-0 flex flex-wrap gap-x-4 gap-y-1">
           {Object.entries(SOURCE_COLORS).map(([k, c]) => (
             <span key={k} className="inline-flex items-center gap-1">

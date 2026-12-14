@@ -2,6 +2,10 @@ import React from 'react'
 import { ThemeProvider } from './src/context/ThemeContext'
 import Layout from './src/components/layout'
 import './src/styles/global.css';
+// Atkinson Hyperlegible: the record pages' typeface (scoped by .record-page in global.css).
+import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+import '@fontsource-variable/atkinson-hyperlegible-next/wght-italic.css';
+import '@fontsource-variable/atkinson-hyperlegible-mono/wght.css';
 import 'molstar/lib/mol-plugin-ui/skin/light.scss';
 
 export const wrapRootElement = ({ element }) => (

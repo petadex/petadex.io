@@ -5,8 +5,10 @@
 //     record fields where PETadex holds one.
 //   Logan: a deduplicated protein that can be assembled from many runs. Shows the representative contig, how many
 //     runs / BioSamples / BioProjects carry it, the representative BioSample's stated annotation, and the
-//     environment-category histogram over its BioSamples. The full sample list loads on request.
-import React, { useState } from "react"
+//     environment-category histogram over its BioSamples, and the BioSample list (loaded when the panel is
+//     shown, 25 per page).
+import React, { useEffect, useState } from "react"
+import Pager, { usePage } from "../common/Pager"
 import { categoryWithShare } from "../../utils/environmentCategory"
 import config from "../../config"
 import {
@@ -16,7 +18,7 @@ import {
 function AccessionList({ accessions, n }) {
   if (!accessions?.length) return null
   return (
-    <span className="font-mono text-xs leading-6">
+    <span className="font-mono text-base leading-7">
       {accessions.map((a, i) => (
         <React.Fragment key={a}>
           {i > 0 && ", "}
@@ -43,58 +45,67 @@ function ProteinOrigin({ rec }) {
         ["Reference", nr.journal],
         ["Country", nr.country],
       ]} />
-      <p className="text-xs text-muted-foreground mt-4 mb-0">
-        Organism from NCBI taxonomy over the protein&apos;s accessions. Definition, reference and country come from the
-        BLAST-nr record for {nr.accession ? <span className="font-mono">{nr.accession}</span> : "an accession"} when PETadex holds one.
+      <p className="rp-fine mt-6 mb-0"
+        title={`Organism from NCBI taxonomy over the protein's accessions. Definition, reference and country come from the BLAST-nr record${nr.accession ? ` for ${nr.accession}` : ""} when PETadex holds one.`}>
+        Sources: NCBI taxonomy, BLAST-nr record.
       </p>
     </>
   )
 }
 
-function SampleList({ id }) {
-  const [state, setState] = useState({ status: "idle", data: null })
-  const load = () => {
-    setState({ status: "loading", data: null })
-    fetch(`${config.apiUrl}/sequence/${encodeURIComponent(id)}/samples`)
-      .then(r => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then(data => setState({ status: "ready", data }))
-      .catch(() => setState({ status: "error", data: null }))
-  }
-  if (state.status === "idle")
-    return (
-      <button type="button" onClick={load} className="btn btn-secondary text-sm">
-        Show the BioSamples this sequence was found in
-      </button>
-    )
-  if (state.status === "loading") return <p className="text-sm italic text-muted-foreground">Loading samples…</p>
-  if (state.status === "error") return <p className="text-sm text-muted-foreground">The sample list could not be loaded.</p>
-  const s = state.data?.samples || []
+function SampleRows({ data }) {
+  const s = data?.samples || []
+  const pg = usePage(s, 25)
+  const total = data?.n_biosamples || s.length
   return (
-    <div className="overflow-x-auto">
-      <p className="text-xs text-muted-foreground mb-2">
-        {fmtInt(state.data?.n_biosamples)} BioSamples{s.length < (state.data?.n_biosamples || 0) ? `, first ${s.length} by number of runs` : ""}.
+    <div className="overflow-x-auto lg:flex-1 lg:min-h-0 lg:overflow-y-auto">
+      <p className="rp-fine mt-0 mb-3">
+        {fmtInt(total)} BioSample{total === 1 ? "" : "s"}{s.length < total ? `; the ${fmtInt(s.length)} with the most runs are listed` : ""}.
       </p>
-      <table className="w-full text-xs">
+      <table className="w-full text-[0.9375rem] m-0">
         <thead>
-          <tr className="text-left text-muted-foreground border-b border-border">
-            <th className="py-1 pr-3 font-medium">BioSample</th><th className="py-1 pr-3 font-medium">BioProject</th>
-            <th className="py-1 pr-3 font-medium text-right">Runs</th><th className="py-1 pr-3 font-medium">Category</th>
-            <th className="py-1 pr-3 font-medium">Isolation source</th><th className="py-1 pr-3 font-medium">Country</th>
+          <tr className="text-left">
+            <th className="py-2 pr-4 pl-0 font-normal text-sm text-muted-foreground border-b border-border-strong">BioSample</th><th className="py-2 pr-4 pl-0 font-normal text-sm text-muted-foreground border-b border-border-strong">BioProject</th>
+            <th className="py-2 pr-4 pl-0 font-normal text-sm text-muted-foreground border-b border-border-strong text-right">Runs</th><th className="py-2 pr-4 pl-0 font-normal text-sm text-muted-foreground border-b border-border-strong">Category</th>
+            <th className="py-2 pr-4 pl-0 font-normal text-sm text-muted-foreground border-b border-border-strong">Isolation source</th><th className="py-2 pr-4 pl-0 font-normal text-sm text-muted-foreground border-b border-border-strong">Country</th>
           </tr>
         </thead>
         <tbody>
-          {s.map(r => (
-            <tr key={r.biosample} className="border-b border-border last:border-0">
-              <td className="py-1 pr-3 font-mono"><ExtLink href={ncbiBiosample(r.biosample)}>{r.biosample}</ExtLink></td>
-              <td className="py-1 pr-3 font-mono">{r.bioproject}</td>
-              <td className="py-1 pr-3 text-right">{fmtInt(r.n_runs)}</td>
-              <td className="py-1 pr-3">{r.profile}</td>
-              <td className="py-1 pr-3">{r.isolation_source}</td>
-              <td className="py-1 pr-3">{r.country}</td>
+          {pg.rows.map(r => (
+            <tr key={r.biosample}>
+              <td className="py-2 pr-4 pl-0 font-mono"><ExtLink href={ncbiBiosample(r.biosample)}>{r.biosample}</ExtLink></td>
+              <td className="py-2 pr-4 pl-0 font-mono">{r.bioproject}</td>
+              <td className="py-2 pr-4 pl-0 text-right">{fmtInt(r.n_runs)}</td>
+              <td className="py-2 pr-4 pl-0">{r.profile ? String(r.profile).replace(/_/g, " ") : null}</td>
+              <td className="py-2 pr-4 pl-0">{r.isolation_source}</td>
+              <td className="py-2 pr-4 pl-0">{r.country}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      <Pager {...pg} label="BioSamples" />
+    </div>
+  )
+}
+
+/** The BioSamples this sequence was found in. Fetched when mounted: the page mounts the Origin tab on first open. */
+function SampleList({ id }) {
+  const [state, setState] = useState({ status: "loading", data: null })
+  useEffect(() => {
+    let off = false
+    setState({ status: "loading", data: null })
+    fetch(`${config.apiUrl}/sequence/${encodeURIComponent(id)}/samples`)
+      .then(r => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then(data => !off && setState({ status: "ready", data }))
+      .catch(() => !off && setState({ status: "error", data: null }))
+    return () => { off = true }
+  }, [id])
+  return (
+    <div className="flex flex-col lg:flex-1 lg:min-h-0">
+      <h3 className="rp-h3 mb-3 shrink-0">BioSamples it was found in</h3>
+      {state.status === "loading" && <p className="rp-meta m-0">Loading samples…</p>}
+      {state.status === "error" && <p className="rp-meta m-0">The sample list could not be loaded. Reload the page to try again.</p>}
+      {state.status === "ready" && <SampleRows data={state.data} />}
     </div>
   )
 }
@@ -104,9 +115,11 @@ function LoganOrigin({ rec, annotation }) {
   const a = annotation || {}
   const coords = a.latitude != null && a.longitude != null ? `${fmtNum(a.latitude, 3)}, ${fmtNum(a.longitude, 3)}` : null
   return (
-    <div className="space-y-6">
+    // lg+: two columns so the tab fits one screen; the sample list scrolls inside the right column.
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-10 gap-y-10 lg:h-full lg:min-h-0">
+      <div className="space-y-8 lg:min-h-0 lg:overflow-y-auto">
       <div>
-        <h3 className="text-sm font-semibold text-foreground mt-0 mb-2">Assembly</h3>
+        <h3 className="rp-h3 mb-4">Assembly</h3>
         <Fields cols={3} rows={[
           ["Representative run", l.run ? <ExtLink href={ncbiSra(l.run)}>{l.run}</ExtLink> : null],
           ["Contig", l.contig],
@@ -115,14 +128,14 @@ function LoganOrigin({ rec, annotation }) {
           ["BioSamples", fmtInt(l.n_biosamples)],
           ["BioProjects", fmtInt(l.n_bioprojects)],
         ]} />
-        <p className="text-xs text-muted-foreground mt-3 mb-0">
-          Logan sequences are deduplicated: the same protein can be assembled from contigs in many runs. The
-          representative contig is the one named in the PETadex FASTA header.
+        <p className="rp-fine mt-4 mb-0"
+          title="Logan sequences are deduplicated: the same protein can be assembled from contigs in many runs. The representative contig is the one named in the PETadex FASTA header.">
+          One protein, possibly assembled in many runs; the representative contig is the one in the FASTA header.
         </p>
       </div>
       {(l.biosample || annotation) && (
         <div>
-          <h3 className="text-sm font-semibold text-foreground mt-0 mb-2">Representative BioSample</h3>
+          <h3 className="rp-h3 mb-4">Representative BioSample</h3>
           <Fields rows={[
             ["BioSample", l.biosample ? <ExtLink href={ncbiBiosample(l.biosample)}>{l.biosample}</ExtLink> : null],
             ["BioProject", l.bioproject ? <ExtLink href={ncbiBioproject(l.bioproject)}>{l.bioproject}</ExtLink> : null],
@@ -138,17 +151,19 @@ function LoganOrigin({ rec, annotation }) {
             ["Stated temperature", a.temperature_c != null ? `${fmtNum(a.temperature_c, 1)} °C` : null],
             ["Stated pH", fmtNum(a.ph, 1)],
           ]} />
-          <p className="text-xs text-muted-foreground mt-3 mb-0">
-            The BioSample with the highest contig k-mer abundance for this sequence. Fields are as stated in the
-            BioSample record; coordinates are the stated latitude/longitude only.
+          <p className="rp-fine mt-4 mb-0"
+            title="The BioSample with the highest contig k-mer abundance for this sequence. Fields are as stated in the BioSample record; coordinates are the stated latitude/longitude only.">
+            The BioSample with the highest k-mer abundance; fields as submitted.
           </p>
         </div>
       )}
+      </div>
+      <div className="flex flex-col gap-8 lg:min-h-0">
       {l.profile_hist && Object.keys(l.profile_hist).length > 0 && (
-        <div>
-          <h3 className="text-sm font-semibold text-foreground mt-0 mb-2">Environment categories across its BioSamples</h3>
+        <div className="shrink-0">
+          <h3 className="rp-h3 mb-4">Environment categories across its BioSamples</h3>
           <HistogramBars hist={l.profile_hist} unit="distinct BioSamples with an environment category" />
-          <div className="mt-4" />
+          <div className="mt-6" />
           <Fields cols={3} rows={[
             ["Measured temperature (median)", l.meas_temp_c != null ? `${fmtNum(l.meas_temp_c, 1)} °C` : null],
             ["Measured pH (median)", fmtNum(l.meas_ph, 1)],
@@ -157,6 +172,7 @@ function LoganOrigin({ rec, annotation }) {
         </div>
       )}
       <SampleList id={rec.id} />
+      </div>
     </div>
   )
 }
@@ -165,12 +181,15 @@ export default function SequenceOriginPanel({ rec, annotation }) {
   if (!rec) return null
   return (
     <Card
+      className="lg:h-full lg:flex lg:flex-col lg:min-h-0"
       title="Origin"
       note={rec.src === "LG"
-        ? "Assembled from public sequencing runs (Logan). Sample metadata as submitted to NCBI BioSample."
+        ? "Assembled from public sequencing runs (Logan)."
         : rec.src === "PL" ? "Curated plastic-degrading enzyme (Plasticome)." : "Protein from NCBI nr."}
     >
-      {rec.src === "LG" ? <LoganOrigin rec={rec} annotation={annotation} /> : <ProteinOrigin rec={rec} />}
+      <div className="lg:flex-1 lg:min-h-0">
+        {rec.src === "LG" ? <LoganOrigin rec={rec} annotation={annotation} /> : <ProteinOrigin rec={rec} />}
+      </div>
     </Card>
   )
 }

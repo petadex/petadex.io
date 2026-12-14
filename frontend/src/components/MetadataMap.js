@@ -64,7 +64,10 @@ const RASTER_STYLE = {
   layers: [{ id: "carto-raster", type: "raster", source: "carto" }],
 };
 
-const MetadataMap = () => {
+// points: draw these instead of fetching every sampled location (e.g. one sequence's BioSamples), as
+// [{ latitude, longitude, accession, country, biome, organism }]; the summary stats are then not shown.
+// height: the map's CSS height (default 600px).
+const MetadataMap = ({ points = null, height = "600px" } = {}) => {
   const mapContainerRef = useRef(null);
   const mapRef = useRef(null);
   const [locations, setLocations] = useState([]);
@@ -84,6 +87,11 @@ const MetadataMap = () => {
     new URLSearchParams(window.location.search).has("mapdebug");
 
   useEffect(() => {
+    if (points) {
+      setLocations(points.filter(p => p.latitude != null && p.longitude != null))
+      setLoading(false)
+      return
+    }
     async function fetchLocations() {
       try {
         const res = await fetch(`${config.apiUrl}/gene-details/locations`);
@@ -348,7 +356,7 @@ const MetadataMap = () => {
         </div>
       )}
 
-      <div className='relative w-full h-[600px] rounded-lg border border-border overflow-hidden'>
+      <div className='relative w-full rounded-lg border border-border overflow-hidden' style={{ height }}>
         {/* Sized with w/h-full, not `absolute inset-0`: MapLibre adds its own
             `.maplibregl-map { position: relative }` rule, which has the same
             specificity as Tailwind's `.absolute` and wins whenever

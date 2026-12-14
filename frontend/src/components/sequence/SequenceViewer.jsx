@@ -39,6 +39,34 @@ function CopyButton({ text, label, title }) {
   )
 }
 
+/**
+ * A legend entry that is also a toggle: its swatch shows how the feature is drawn, and pressing it switches that
+ * highlighting on or off in the sequence. Off: the swatch is hollow and the label muted.
+ */
+function LegendToggle({ on, onToggle, swatch, title, children }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onToggle}
+      title={title}
+      className={[
+        "inline-flex items-center gap-2 rounded-full border px-3 py-1 cursor-pointer transition-colors",
+        on
+          ? "border-border-strong bg-surface-raised text-foreground"
+          : "border-border bg-transparent text-muted-foreground hover:text-foreground",
+      ].join(" ")}
+    >
+      <span
+        aria-hidden="true"
+        className="inline-block w-4 h-4 rounded-xs shrink-0"
+        style={on ? swatch : { boxShadow: "inset 0 0 0 1.5px var(--border-strong, currentColor)" }}
+      />
+      {children}
+    </button>
+  )
+}
+
 // ── Main component ─────────────────────────────────────────────────────────────
 
 export default function SequenceViewer({
@@ -52,10 +80,31 @@ export default function SequenceViewer({
   // is selected in the corpus page's domain track), the viewer selects that
   // region and scrolls into view. `null` clears an externally-driven selection.
   highlightRange = null,
+  // Residues to mark, by 1-based position: [{ pos, label }] (e.g. the catalytic residues). Always drawn.
+  marks = [],
+  // A region to shade, 1-based inclusive: { start, end, label } (e.g. the catalytic core). Always drawn.
+  region = null,
+  // Start with residues coloured by amino acid (the viewer's long-standing default) or plain.
+  defaultColored = true,
+  // fill: take the parent's height and scroll the residue grid inside it (for pages that fit one screen).
+  fill = false,
+  // layout: "grid" (ruler over a full-width grid, the long-standing look) or "blocks" (UniProt style: blocks of 10
+  // residues with the position of the first residue at the start of each line).
+  layout = "grid",
 }) {
   const [seqType, setSeqType] = useState("amino-acid")
   const [containerWidth, setWidth] = useState(0)
   const [showRuler, setShowRuler] = useState(true)
+  const [colored, setColored] = useState(defaultColored)
+  // The region and the marks are each switched on and off by their legend button (both on to start).
+  const [showRegion, setShowRegion] = useState(true)
+  const [showMarks, setShowMarks] = useState(true)
+  const markAt = React.useMemo(
+    () => new Map(showMarks ? marks.map(m => [Number(m.pos), m.label || "marked"]) : []),
+    [marks, showMarks]
+  )
+  const inRegion = pos =>
+    showRegion && region != null && pos >= region.start && pos <= region.end ? region.label || "region" : false
   const [selStart, setSelStart] = useState(null) // 1-based
   const [selEnd, setSelEnd] = useState(null) // 1-based
   // True only while the selection is driven by an external domain highlight (so
@@ -86,6 +135,14 @@ export default function SequenceViewer({
 
   const slotsPerLine = useSlotsPerLine(containerWidth)
   const rows = useSequenceRows(currentSeq, slotsPerLine)
+  const blocks = layout === "blocks"
+  // blocks: 10 cells of 16px + 1px gaps per block, 12px between blocks, a 48px line-number gutter, 12px padding.
+  const blocksPerLine = Math.max(1, Math.floor((containerWidth - 24 - 60 + 12) / (10 * 17 + 12)))
+  const blockLineStarts = React.useMemo(() => {
+    const out = []
+    for (let i = 0; i < (currentSeq || "").length; i += blocksPerLine * 10) out.push(i)
+    return out
+  }, [currentSeq, blocksPerLine])
 
   // ── Selection range (1-based, inclusive) ────────────────────────────────────
   const [selLo, selHi] =
@@ -168,8 +225,10 @@ export default function SequenceViewer({
       setSelStart(start)
       setSelEnd(end)
       setIsExternalHighlight(true)
-      // The domain track sits below the viewer — bring the highlight into view.
-      rootRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+      // Bring the highlight into view: inside the residue grid when it scrolls on its own, else the page.
+      const el = containerRef.current?.querySelector(`[data-pos="${start}"]`)
+      if (fill && el) el.scrollIntoView({ behavior: "smooth", block: "nearest" })
+      else rootRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })
     } else if (highlightRange === null) {
       // External deselection clears the externally-driven selection.
       setSelStart(null)
@@ -209,9 +268,10 @@ export default function SequenceViewer({
   }
 
   return (
-    <div className={` ${className} p-6`} ref={rootRef}>
-      {/* ── Header ────────────────────────────────────────────────────────────── */}
-      <div className="flex items-center gap-2 px-2.5 py-2">
+    <div className={`${className} p-6 ${fill ? "flex flex-col min-h-0 h-full" : ""}`} ref={rootRef}>
+      {/* ── Header + toggles (one row when filling a fixed-height box) ─────────── */}
+      <div className={fill ? "flex flex-wrap items-center gap-x-4 shrink-0" : ""}>
+      <div className={`flex items-center gap-2 px-2.5 py-2 ${fill ? "flex-1 min-w-[14rem]" : ""}`}>
         <span
           className="min-w-0 flex-1 truncate font-mono text-sm font-semibold text-foreground"
           title={`>${fastaHeader}`}
@@ -227,15 +287,28 @@ export default function SequenceViewer({
 
       {/* ── Toggle ────────────────────────────────────────────────────────────── */}
       <div className="flex gap-2 items-center justify-between py-2 px-2.5">
-        <label className="flex gap-2">
-          <input
-            type="checkbox"
-            className=""
-            onClick={() => setShowRuler(!showRuler)}
-            defaultChecked={showRuler}
-          />
-          Show Ruler
-        </label>
+        <div className="flex gap-5 flex-wrap text-[0.9375rem]">
+          {!blocks && (
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                className="w-4 h-4"
+                onClick={() => setShowRuler(!showRuler)}
+                defaultChecked={showRuler}
+              />
+              Show ruler
+            </label>
+          )}
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              className="w-4 h-4"
+              checked={colored}
+              onChange={e => setColored(e.target.checked)}
+            />
+            Colour residues
+          </label>
+        </div>
         <div className="flex gap-2 items-center flex-wrap">
           {showToggle &&
             [
@@ -268,12 +341,53 @@ export default function SequenceViewer({
         </div>
       </div>
 
+      </div>
+
       {/* ── Sequence grid ─────────────────────────────────────────────────────── */}
       <div
         ref={containerRef}
-        className="border border-border rounded-lg bg-surface-raised overflow-x-auto"
+        className={`border border-border rounded-lg bg-surface-raised overflow-x-auto ${fill ? "flex-1 min-h-0 overflow-y-auto" : ""}`}
       >
-        {containerWidth > 0 && (
+        {containerWidth > 0 && blocks && (
+          <div className="p-3 font-mono">
+            {blockLineStarts.map(start => (
+              <div key={start} className="flex items-center gap-3 py-1">
+                <span className="w-12 shrink-0 text-right text-[0.8125rem] text-muted-foreground tabular-nums select-none">
+                  {start + 1}
+                </span>
+                <div className="flex gap-3">
+                  {Array.from({ length: Math.ceil(Math.min(blocksPerLine * 10, currentSeq.length - start) / 10) }, (_, b) => {
+                    const from = start + b * 10
+                    return (
+                      <div key={from} className="flex gap-px">
+                        {Array.from(currentSeq.slice(from, from + 10)).map((char, k) => {
+                          const pos = from + k + 1
+                          return (
+                            <AASpan
+                              key={pos}
+                              char={char}
+                              position={pos}
+                              className="w-4"
+                              colorScheme={colorScheme}
+                              colored={colored}
+                              inRegion={seqType === "amino-acid" && inRegion(pos)}
+                              mark={seqType === "amino-acid" ? markAt.get(pos) : undefined}
+                              isSelected={isSelected(pos)}
+                              muted={highlightActive && !isSelected(pos)}
+                              onMouseDown={handleMouseDown(pos)}
+                              onMouseEnter={handleMouseEnter(pos)}
+                            />
+                          )
+                        })}
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {containerWidth > 0 && !blocks && (
           <div className="p-3 space-y-2 font-mono">
             {rows.map((row, rowIdx) => (
               <div key={rowIdx}>
@@ -302,6 +416,9 @@ export default function SequenceViewer({
                           char={char}
                           position={pos}
                           colorScheme={colorScheme}
+                          colored={colored}
+                          inRegion={seqType === "amino-acid" && inRegion(pos)}
+                          mark={seqType === "amino-acid" ? markAt.get(pos) : undefined}
                           isSelected={isSelected(pos)}
                           muted={highlightActive && !isSelected(pos)}
                           onMouseDown={handleMouseDown(pos)}
@@ -313,9 +430,9 @@ export default function SequenceViewer({
                     {Array.from({ length: row.pads }).map((_, i) => (
                       <span
                         key={`pad-${i}`}
-                        className="inline-flex items-center justify-center h-6 font-mono text-xs text-gray-700 bg-border/40 rounded-xs"
+                        className="inline-flex items-center justify-center h-6"
+                        aria-hidden="true"
                       >
-                        ·
                       </span>
                     ))}
                   </div>
@@ -327,7 +444,35 @@ export default function SequenceViewer({
       </div>
 
       {/* ── Footer: length + selection bar ────────────────────────────────────── */}
-      <div className="flex items-center justify-between flex-wrap gap-2 text-xs text-muted-foreground p-2">
+      {/* ── Legend + footer (one row when filling) ─────────────────────────────── */}
+      <div className={fill ? "flex flex-wrap items-center justify-between gap-x-6 shrink-0" : ""}>
+      {(region || marks.length > 0) && seqType === "amino-acid" && (
+        <div className="flex flex-wrap gap-x-3 gap-y-2 px-2 pt-3 text-[0.9375rem]" role="group" aria-label="Highlight in the sequence">
+          {region && (
+            <LegendToggle
+              on={showRegion}
+              onToggle={() => setShowRegion(v => !v)}
+              swatch={{ background: "var(--core, oklch(0.72 0.11 185 / 0.24))", boxShadow: "0 3px 0 var(--core-strong, oklch(0.74 0.12 185))" }}
+              title={`${showRegion ? "Hide" : "Show"} the ${(region.label || "region").toLowerCase()} in the sequence`}
+            >
+              {region.label || "Region"}, {region.start}–{region.end}
+            </LegendToggle>
+          )}
+          {marks.length > 0 && (
+            <LegendToggle
+              on={showMarks}
+              onToggle={() => setShowMarks(v => !v)}
+              swatch={{ background: "var(--catalytic, var(--accent))" }}
+              title={`${showMarks ? "Hide" : "Show"} the ${(marks[0].label || "marked residue").toLowerCase()}${marks.length > 1 ? "s" : ""} in the sequence`}
+            >
+              {marks[0].label ? `${marks[0].label[0].toUpperCase()}${marks[0].label.slice(1)}` : "Marked residue"}
+              {marks.length > 1 ? "s" : ""}: {marks.map(m => `${m.char || ""}${m.pos}`).join(", ")}
+            </LegendToggle>
+          )}
+        </div>
+      )}
+
+      <div className="flex items-center justify-between flex-wrap gap-2 text-sm text-muted-foreground p-2">
         {/* Length */}
         <span>
           Length:{" "}
@@ -355,10 +500,11 @@ export default function SequenceViewer({
             </button>
           </div>
         ) : (
-          <span className="text-muted-foreground/60 italic">
-            Click and drag to select a region
+          <span className="text-muted-foreground">
+            Drag across residues to select a range
           </span>
         )}
+      </div>
       </div>
     </div>
   )

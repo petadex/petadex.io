@@ -18,11 +18,11 @@ function fmt(value, digits) {
 function StatItem({ label, value, unit }) {
   return (
     <div>
-      <div className="text-xs mb-1 text-muted-foreground">{label}</div>
-      <div className="text-lg font-semibold text-primary">
+      <div className="text-sm mb-1 text-muted-foreground">{label}</div>
+      <div className="text-xl font-semibold text-foreground tabular-nums">
         {value}
         {unit ? (
-          <span className="text-sm font-normal text-muted-foreground">
+          <span className="text-base font-normal text-muted-foreground">
             {" "}
             {unit}
           </span>
@@ -38,7 +38,8 @@ function StatItem({ label, value, unit }) {
  *   length: number | null,
  * }} props
  */
-export default function ComputedStatsPanel({ computed, length }) {
+// compact: no explanatory line under the title (the badge already says the values are computed).
+export default function ComputedStatsPanel({ computed, length, className = "", compact = false }) {
   const c = computed || {}
   // Tolerate both `pI` (doc shape) and `pi` (snake-ish) keys.
   const mass = fmt(c.mass, 2)
@@ -55,20 +56,22 @@ export default function ComputedStatsPanel({ computed, length }) {
   if (items.length === 0) return null
 
   return (
-    <section className="card p-6">
-      <div className="flex items-center gap-2 mb-1">
-        <h2 className="text-lg font-semibold text-foreground m-0">
+    <section className={`card p-6 ${className}`}>
+      <div className="flex items-center gap-2 mb-1 flex-wrap">
+        <h2 className="text-xl font-semibold text-foreground m-0">
           Computed properties
         </h2>
-        <span className="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground">
+        <span className="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 text-sm font-medium text-secondary-foreground">
           Computed from sequence
         </span>
       </div>
-      <p className="text-xs text-muted-foreground mt-1 mb-4">
-        Derived directly from the amino-acid sequence — not measured.
-      </p>
+      {compact ? <div className="mb-4" /> : (
+        <p className="text-[0.9375rem] text-muted-foreground mt-1 mb-4">
+          Derived from the amino-acid sequence, not measured.
+        </p>
+      )}
 
-      <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(150px,1fr))]">
+      <div className={`grid gap-3 ${compact ? "grid-cols-2" : "grid-cols-[repeat(auto-fit,minmax(120px,1fr))]"}`}>
         {items.map(item => (
           <StatItem
             key={item.label}

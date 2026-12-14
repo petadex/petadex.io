@@ -11,6 +11,8 @@
 //   external        WP_054022242.1 (RefSeq), AAA33334.1 (GenBank), P07062 (UniProt), 1JFR_A (PDB chain)
 //   SRA             ERR14790956 (run), SAMEA117960103 (BioSample), ERR14790956_1282094 (Logan contig)
 
+import { detectNucleotide } from "./translate.mjs"
+
 export const SOURCES = {
   PL: { name: "Plasticome", long: "characterized plastic-degrading enzymes, curated from PAZy and the literature" },
   NR: { name: "NCBI nr", long: "relatives in NCBI's non-redundant protein database" },
@@ -42,7 +44,7 @@ const idOf = (prefix, n) => `${prefix.toUpperCase()}${Number(n)}`
 /**
  * Classify one query.
  * @returns {{
- *   kind: "empty"|"petadex"|"cluster"|"digits"|"prefix"|"run"|"biosample"|"bioproject"|"contig"|"external"|"aa"|"unknown",
+ *   kind: "empty"|"petadex"|"cluster"|"digits"|"prefix"|"run"|"biosample"|"bioproject"|"contig"|"external"|"aa"|"nt"|"unknown",
  *   label: string,          what it looks like, in words
  *   id?: string,            normalised PETadex ID (petadex, cluster centroid)
  *   level?: number,         cluster level
@@ -159,6 +161,17 @@ function cluster(level, id, label) {
 
 function aa(seq) {
   const clean = seq.replace(/[*-]/g, "").toUpperCase()
+  // DNA letters are valid amino-acid letters too; the same rule as the search form tells them apart.
+  const dna = detectNucleotide(seq)
+  if (dna) {
+    return {
+      kind: "nt",
+      label: `DNA sequence, ${dna.length.toLocaleString("en-US")} nt`,
+      sequence: dna.dna,
+      note: "Search translates it and finds similar proteins.",
+      lookup: false,
+    }
+  }
   return {
     kind: "aa",
     label: `Protein sequence, ${clean.length.toLocaleString("en-US")} residues`,
